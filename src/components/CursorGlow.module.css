@@ -1,0 +1,19 @@
+.glow {
+  position: fixed;
+  inset: 0;
+  z-index: 50; /* above page content, below the nav (100) */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    350px circle at var(--x, 50%) var(--y, 50%),
+    rgba(0, 229, 160, 0.1),
+    rgba(0, 229, 160, 0.04) 40%,
+    transparent 70%
+  );
+}
+
+.visible {
+  opacity: 1;
+}
