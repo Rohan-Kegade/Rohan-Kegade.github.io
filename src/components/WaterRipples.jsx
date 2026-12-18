@@ -12,6 +12,7 @@ const CELL = 5            // css px per simulation cell
 const DAMPING = 0.985     // how quickly waves die out (closer to 1 = longer)
 const STEP_MS = 1000 / 60 // fixed simulation step, so waves move at the same speed on any screen
 const MAX_DPR = 1.5       // cap render resolution for performance
+const MAX_PIXELS = 2.4e6  // and the total pixels drawn, so very large screens stay smooth
 const PAD = 16            // extra cells past every screen edge, where edge waves are born
 const WAVE_EVERY = [1500, 4000] // pause once the water is calm before the next wave (min, max)
 const WAVE_WIDTH = [300, 800]   // length of the stretch of edge a wave comes from, css px
@@ -135,19 +136,35 @@ export default function WaterRipples() {
     let prev = null // heights one step ago
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR)
-      const w = window.innerWidth
-      const h = window.innerHeight
-      canvas.width = Math.round(w * dpr)
-      canvas.height = Math.round(h * dpr)
+      const w = Math.max(1, window.innerWidth)
+      const h = Math.max(1, window.innerHeight)
+      // Render scale: the screen's pixel ratio, capped, and lowered further on very large
+      // screens so the pixel count stays bounded (the water is soft, so this isn't visible)
+      const scale = Math.min(window.devicePixelRatio || 1, MAX_DPR, Math.sqrt(MAX_PIXELS / (w * h)))
+      canvas.width = Math.round(w * scale)
+      canvas.height = Math.round(h * scale)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.uniform2f(uRes, canvas.width, canvas.height)
-      gl.uniform1f(uDpr, dpr)
+      gl.uniform1f(uDpr, scale)
 
-      cols = Math.ceil(w / CELL) + 2 * PAD
-      rows = Math.ceil(h / CELL) + 2 * PAD
-      cur = new Float32Array(cols * rows)
-      prev = new Float32Array(cols * rows)
+      const newCols = Math.ceil(w / CELL) + 2 * PAD
+      const newRows = Math.ceil(h / CELL) + 2 * PAD
+      if (newCols === cols && newRows === rows) return
+      // Carry the current water over, so resizing (e.g. a phone's address bar hiding
+      // while scrolling) doesn't wipe ripples that are on screen
+      const nextCur = new Float32Array(newCols * newRows)
+      const nextPrev = new Float32Array(newCols * newRows)
+      if (cur) {
+        const cw = Math.min(cols, newCols)
+        for (let y = 0, rh = Math.min(rows, newRows); y < rh; y++) {
+          nextCur.set(cur.subarray(y * cols, y * cols + cw), y * newCols)
+          nextPrev.set(prev.subarray(y * cols, y * cols + cw), y * newCols)
+        }
+      }
+      cols = newCols
+      rows = newRows
+      cur = nextCur
+      prev = nextPrev
       gl.uniform2f(uTexel, 1 / cols, 1 / rows)
       gl.uniform2f(uGrid, cols, rows)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, cols, rows, 0, gl.RED, gl.FLOAT, cur)
@@ -293,9 +310,14 @@ export default function WaterRipples() {
     }
     const onUp = () => { stirring = false }
 
+    // Resize once the window settles, not on every event while dragging a window edge
+    let resizeTimer = 0
     const onResize = () => {
-      resize()
-      draw()
+      clearTimeout(resizeTimer)
+      resizeTimer = setTimeout(() => {
+        resize()
+        draw()
+      }, 120)
     }
 
     resize()
@@ -313,6 +335,7 @@ export default function WaterRipples() {
     return () => {
       cancelAnimationFrame(raf)
       clearTimeout(waveTimer)
+      clearTimeout(resizeTimer)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)

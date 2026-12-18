@@ -129,6 +129,7 @@ body::after {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap; /* keep the arrow on the same line as the label */
 }
 .btn-primary {
   background: var(--accent);

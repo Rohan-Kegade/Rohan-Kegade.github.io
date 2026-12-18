@@ -85,6 +85,7 @@
 .cta {
   margin-top: 44px;
   display: flex;
+  flex-wrap: wrap; /* stack the buttons on narrow screens */
   gap: 14px;
   position: relative;
   z-index: 1;
